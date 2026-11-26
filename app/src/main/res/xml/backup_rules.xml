@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="sharedpref" path="chispa_v1.xml" />
+    <exclude domain="sharedpref" path="com.google.android.gms.appid.xml" />
+    <exclude domain="sharedpref" path="com.google.firebase.appcheck.debug.store.xml" />
+    <exclude domain="sharedpref" path="com.google.firebase.appcheck.store.xml" />
+    <exclude domain="sharedpref" path="chispa_telemetry.xml" />
+    <exclude domain="database" path="." />
+</full-backup-content>

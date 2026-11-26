@@ -1,0 +1,258 @@
+<resources>
+    <string name="app_name" translatable="false">CHISPA</string>
+    <string name="splash_logo_description">Logotipo de CHISPA</string>
+    <string name="splash_tagline">MICRODRAMAS VERTICALES</string>
+    <string name="splash_loading_status">Preparando tu cartelera cinematográfica…</string>
+    <string name="splash_footer_motto">CADA SEGUNDO CUENTA</string>
+
+    <!-- Navigation & TopBar -->
+    <string name="tab_para_ti">Para ti</string>
+    <string name="tab_popular">Popular</string>
+    <string name="tab_novedades">Novedades</string>
+    <string name="tab_mi_espacio">Mi espacio</string>
+    <string name="top_wallet_cd">Cartera de Chispas</string>
+    <string name="top_auth_access">Acceder</string>
+    <string name="top_search_cd">Buscar series y episodios</string>
+
+    <!-- Common -->
+    <string name="action_close">Cerrar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_retry">Reintentar</string>
+    <string name="action_back">Volver</string>
+    <string name="action_ok">OK</string>
+    <string name="action_share">Compartir</string>
+    <string name="action_send">Enviar</string>
+    <string name="poster_cd">Portada de %1$s</string>
+
+    <!-- Ads & Banners -->
+    <string name="ad_banner_remove_ads_vip">Quitar anuncios con VIP</string>
+    <string name="ad_banner_no_ads">Sin anuncios</string>
+    <string name="ad_banner_test_cd">Banner publicitario de prueba</string>
+    <string name="ad_banner_test_unit">Unidad de prueba: %1$s</string>
+    <string name="ad_interstitial_test_badge">MODO PRUEBA · SIN INGRESOS REALES</string>
+    <string name="ad_interstitial_live_badge">ANUNCIO</string>
+    <string name="ad_interstitial_close_cd">Cerrar anuncio</string>
+    <string name="ad_interstitial_unit_placement">Unidad de prueba: %1$s · Ubicación: %2$s</string>
+    <string name="ad_interstitial_continue_cta">Continuar en CHISPA</string>
+
+    <!-- Paywall & Check-in -->
+    <string name="paywall_title">CHISPA VIP y Monedas</string>
+    <string name="paywall_balance">Tu saldo: %1$d Chispas</string>
+    <string name="paywall_free_checkin">Check-in gratis</string>
+    <string name="paywall_episode_heading">Episodio %1$d: %2$s</string>
+    <string name="paywall_unlock_coins">Desbloquear con %1$d Chispas</string>
+    <string name="paywall_use_coins_insufficient">Usar %1$d Chispas (tienes %2$d)</string>
+    <string name="paywall_ad_limit_reached">Límite diario de anuncios alcanzado</string>
+    <string name="paywall_unlock_test_ad">Desbloquear vista previa (Modo Prueba · quedan %1$d)</string>
+    <string name="paywall_unlock_rewarded_ad">Ver anuncio corto gratis (quedan %1$d)</string>
+    <string name="paywall_unlock_single_episode">Desbloquear este episodio (%1$s)</string>
+    <string name="paywall_pending_verification">Tu pago está en proceso de verificación segura. En cuanto se confirme, tu acceso VIP se activará automáticamente.</string>
+    <string name="paywall_monthly_title">Pase Mensual VIP</string>
+    <string name="paywall_monthly_price">%1$s / mes</string>
+    <string name="paywall_monthly_desc">Acceso total a episodios premium, cero publicidad y calidad HD.</string>
+    <string name="paywall_monthly_cta">Suscribirme · %1$s / mes</string>
+    <string name="paywall_sign_in_to_subscribe">Inicia sesión para suscribirte</string>
+    <string name="paywall_annual_title">Pase Anual VIP</string>
+    <string name="paywall_annual_price">%1$s / año</string>
+    <string name="paywall_annual_savings">Ahorra un %1$d%% respecto al plan mensual con acceso prioritario a estrenos.</string>
+    <string name="paywall_annual_desc_default">12 meses completos de CHISPA VIP con acceso prioritario a estrenos.</string>
+    <string name="paywall_annual_cta">Pase Anual · %1$s / año</string>
+    <string name="paywall_recharge_coins">Recargar Chispas (Monedas)</string>
+    <string name="paywall_stripe_cta">Suscribirme con tarjeta (Web segura)</string>
+    <string name="paywall_stripe_sign_in">Inicia sesión para pago con tarjeta</string>
+    <string name="paywall_billing_footer">Los pagos se procesan de forma segura mediante Google Play Billing y se validan en nuestros servidores.</string>
+
+    <string name="checkin_title">Check-in diario</string>
+    <string name="checkin_balance">Saldo: %1$d Chispas</string>
+    <string name="checkin_streak_badge">Racha: %1$d/7 días</string>
+    <string name="checkin_subtitle">Vuelve cada día para sumar Chispas gratis y desbloquear episodios sin suscripción.</string>
+    <string name="checkin_day_label">Día %1$d</string>
+    <string name="checkin_completed_cd">Completado</string>
+    <string name="checkin_claim_cta">Recoger +%1$d Chispas</string>
+    <string name="checkin_claimed_today">Check-in de hoy completado</string>
+    <string name="checkin_open_store">Recargar más Chispas o VIP</string>
+
+    <!-- Legal & Privacy -->
+    <string name="privacy_title">Privacidad, RGPD y Uso</string>
+    <string name="privacy_regulation_heading">Cumplimiento RGPD (UE) 2016/679 y LOPDGDD (España)</string>
+    <string name="privacy_bullets">• Almacenamiento técnico esencial (chispa_v1): guarda en tu dispositivo Mi lista, progreso de episodios e historial sin enviar datos personales si navegas como invitado.\n• Sincronización en la nube (Firebase Auth &amp; Firestore): solo cuando inicias sesión voluntariamente con Google.\n• Derechos ARCO-POL: puedes modificar tu consentimiento, cerrar sesión o eliminar tu cuenta y datos directamente desde Mi Espacio.</string>
+    <string name="privacy_policy_link">Leer Política de Privacidad completa</string>
+    <string name="privacy_terms_link">Leer Términos y Condiciones de Uso</string>
+    <string name="privacy_consent_title">Política de Privacidad y Condiciones</string>
+    <string name="privacy_consent_desc">Aceptación del tratamiento técnico necesario para el servicio.</string>
+    <string name="privacy_analytics_title">Analítica de reproducción (Opcional)</string>
+    <string name="privacy_analytics_desc">Permite registrar métricas reales de visualización y retención.</string>
+    <string name="privacy_manage_ads">Gestionar consentimiento de anuncios (UE)</string>
+    <string name="privacy_save_preferences">Guardar preferencias</string>
+
+    <!-- My Space -->
+    <string name="myspace_avatar_cd">Foto de perfil</string>
+    <string name="myspace_account_synced">Cuenta sincronizada</string>
+    <string name="myspace_local_mode">Modo local (chispa_v1)</string>
+    <string name="myspace_vip_active">VIP ACTIVO</string>
+    <string name="myspace_vip_pending">VIP PENDIENTE</string>
+    <string name="myspace_account_blocked">Cuenta restringida por administración. Contacta con soporte.</string>
+    <string name="myspace_user_fallback">Usuario</string>
+    <string name="myspace_cloud_sync_desc">Tu lista, historial y progreso de episodios se sincronizan automáticamente en la nube con Firebase Firestore.</string>
+    <string name="myspace_sign_out">Cerrar sesión</string>
+    <string name="myspace_admin_panel">Panel Admin</string>
+    <string name="myspace_guest_desc">Estás explorando sin cuenta. Tus datos se guardan localmente en chispa_v1. Inicia sesión o regístrate para sincronizar entre dispositivos y acceder a planes.</string>
+    <string name="myspace_sign_in_or_register">Iniciar sesión o registrarse</string>
+    <string name="myspace_google_quick_access">Acceso rápido con Google</string>
+    <string name="myspace_wallet_balance">%1$d Chispas</string>
+    <string name="myspace_wallet_streak">Racha check-in: %1$d/7 días · %2$d anuncios gratis hoy</string>
+    <string name="myspace_available_today">¡Disponible hoy!</string>
+    <string name="myspace_view_streak">Ver racha</string>
+    <string name="myspace_recharge_chispas">Recargar Chispas</string>
+    <string name="myspace_continue_watching">Continuar viendo (%1$d)</string>
+    <string name="myspace_continue_empty">Aún no tienes episodios empezados sin terminar. Empieza cualquier serie disponible para retomarla aquí.</string>
+    <string name="myspace_mylist_title">Mi lista (%1$d)</string>
+    <string name="myspace_mylist_empty">Tu lista está vacía. Toca el marcador en cualquier serie o microdrama para verlo más tarde.</string>
+    <string name="myspace_remove_from_mylist_cd">Quitar de Mi lista</string>
+    <string name="myspace_favorites_title">Favoritos (%1$d)</string>
+    <string name="myspace_favorites_empty">Marca tus microdramas favoritos con el corazón para acceder rápido aquí.</string>
+    <string name="myspace_remove_from_favorites_cd">Quitar de favoritos</string>
+    <string name="myspace_history_title">Historial (%1$d)</string>
+    <string name="myspace_history_empty">Sin historial de reproducción todavía.</string>
+    <string name="myspace_watch_series_cd">Ver serie</string>
+    <string name="myspace_subscriptions_title">Suscripción y compras</string>
+    <string name="myspace_plan_vip_active">Plan actual: CHISPA VIP (%1$s) · Activo</string>
+    <string name="myspace_plan_free">Plan actual: Gratuito (%1$d anuncios gratis hoy)</string>
+    <string name="myspace_no_verified_payments">Sin compras verificadas registradas todavía.</string>
+    <string name="myspace_open_plans">Planes Premium y Monetización</string>
+    <string name="myspace_restore_purchases">Restaurar compras de Google Play</string>
+    <string name="myspace_open_privacy">Privacidad, RGPD y Condiciones de Uso</string>
+    <string name="myspace_delete_account_btn">Eliminar mi cuenta y datos</string>
+    <string name="myspace_delete_local_btn">Borrar datos locales (chispa_v1)</string>
+    <string name="myspace_delete_account_title">Eliminar cuenta y datos</string>
+    <string name="myspace_delete_local_title">Borrar datos locales</string>
+    <string name="myspace_delete_account_message">Esta acción eliminará permanentemente tu cuenta de acceso, perfil, Mi lista, likes, progreso, historial y cartera en la nube, así como los datos locales en este dispositivo. No se puede deshacer.</string>
+    <string name="myspace_delete_local_message">Se borrarán todos los datos guardados en este dispositivo (Mi lista, historial, progreso y monedas locales).</string>
+    <string name="myspace_delete_confirm">Eliminar definitivamente</string>
+
+    <!-- Player & Para Ti Feed -->
+    <string name="player_no_videos">No hay vídeos disponibles.</string>
+    <string name="para_ti_no_series">No hay series disponibles todavía.</string>
+    <string name="player_cdn_error">Error al reproducir vídeo CDN: %1$s</string>
+    <string name="standalone_video_error">Error al reproducir el vídeo: %1$s</string>
+    <string name="player_pending_video_badge">VÍDEO CDN PENDIENTE · MODO ESCENAS</string>
+    <string name="player_pending_video_hint">Configura una URL MP4/HLS en el Panel Admin para reproducir vídeo 9:16 real con Media3 ExoPlayer.</string>
+    <string name="standalone_invalid_source_title">Fuente de vídeo 9:16 no disponible</string>
+    <string name="standalone_invalid_source_desc">Configura una URL HTTPS válida (MP4 o HLS) para iniciar la reproducción con Media3 ExoPlayer.</string>
+    <string name="player_locked_episode_title">Episodio %1$d bloqueado</string>
+    <string name="player_locked_wallet_summary">Saldo actual: %1$d Chispas · Coste episodio: %2$d Chispas</string>
+    <string name="player_get_coins_needed">Conseguir Chispas (%1$d req.)</string>
+    <string name="player_watch_free_ad_today">Ver anuncio gratis (%1$d hoy)</string>
+    <string name="player_go_vip_unlimited">Hazte CHISPA VIP · Todo ilimitado</string>
+    <string name="player_return_previous_ep">Volver al episodio anterior</string>
+    <string name="player_speed_boost_2x">2.0x Adelanto rápido</string>
+    <string name="player_studio_preview_badge">VISTA PREVIA STUDIO</string>
+    <string name="player_toggle_subtitles_cd">Alternar subtítulos</string>
+    <string name="player_unmute_cd">Activar sonido</string>
+    <string name="player_mute_cd">Silenciar</string>
+    <string name="player_fullscreen_cd">Pantalla completa</string>
+    <string name="player_video_quality_title">Calidad de vídeo</string>
+    <string name="player_quality_auto_adaptive">Auto (adaptativa)</string>
+    <string name="player_volume_label">Volumen</string>
+    <string name="player_collapse_synopsis_cd">Contraer sinopsis</string>
+    <string name="player_expand_synopsis_cd">Expandir sinopsis</string>
+    <string name="player_series_info_button">Ficha de la serie</string>
+    <string name="player_unlike_cd">Quitar me gusta</string>
+    <string name="player_like_cd">Me gusta</string>
+    <string name="player_mylist_label">Mi lista</string>
+    <string name="player_saved_label">Guardado</string>
+    <string name="player_in_mylist_cd">En Mi lista</string>
+    <string name="player_add_mylist_cd">Añadir a Mi lista</string>
+    <string name="player_save_mylist_cd">Guardar en Mi lista</string>
+    <string name="player_volume_control_cd">Control de volumen</string>
+    <string name="player_share_series_cd">Compartir serie</string>
+    <string name="player_gestures_hint">Desliza ↑ sig. · Mantén 2x · Toca ocultar</string>
+    <string name="player_prev_episode_cd">Episodio anterior</string>
+    <string name="player_next_episode_cd">Siguiente episodio</string>
+    <string name="player_pause_cd">Pausar</string>
+    <string name="player_play_cd">Reproducir</string>
+    <string name="player_replay_cd">Volver a reproducir</string>
+    <string name="player_rewind_10_cd">Retroceder 10 segundos</string>
+    <string name="player_forward_10_cd">Adelantar 10 segundos</string>
+    <string name="player_finish_episode">Finalizar ep.</string>
+    <string name="player_episodes_count">Episodios (%1$d)</string>
+    <string name="player_auth_prompt_like">Inicia sesión con Google para dar Me gusta</string>
+    <string name="player_auth_prompt_mylist">Inicia sesión con Google para guardar en Mi lista</string>
+    <string name="player_like_save_error">No se pudo guardar el Me gusta en Firestore.</string>
+    <string name="player_mylist_save_error">No se pudo actualizar Mi lista en Firestore.</string>
+
+    <string name="para_ti_badge_upcoming">PRÓXIMAMENTE</string>
+    <string name="para_ti_badge_locked">EP. BLOQUEADO</string>
+    <string name="para_ti_badge_paused">PAUSADO · 9:16</string>
+    <string name="para_ti_badge_exoplayer">EXOPLAYER · 9:16</string>
+    <string name="para_ti_badge_scenes">MODO ESCENAS</string>
+    <string name="para_ti_quality_cd">Calidad de vídeo</string>
+    <string name="para_ti_hide_subtitles_cd">Ocultar subtítulos</string>
+    <string name="para_ti_show_subtitles_cd">Mostrar subtítulos</string>
+    <string name="para_ti_unmute_preview_cd">Activar sonido de avance</string>
+    <string name="para_ti_mute_preview_cd">Silenciar avance</string>
+    <string name="para_ti_pending_video_scene_fallback">Vídeo CDN pendiente · Vista previa de escenas</string>
+    <string name="para_ti_quality_header">Calidad ExoPlayer</string>
+    <string name="para_ti_volume_header">Volumen de avance</string>
+    <string name="para_ti_upcoming_chip">Próximamente</string>
+    <string name="para_ti_eps_cdn">%1$d eps · Vídeo CDN</string>
+    <string name="para_ti_eps_scenes">%1$d eps · Escenas</string>
+    <string name="para_ti_expand_synopsis_cd">Ver más sinopsis</string>
+    <string name="para_ti_locked_ep_cd">Episodio bloqueado</string>
+    <string name="para_ti_progress">Progreso: Ep. %1$d · %2$d/%3$d completados</string>
+    <string name="para_ti_view_all_episodes_cd">Ver todos los episodios</string>
+    <string name="para_ti_pause_preview_cd">Pausar vista previa</string>
+    <string name="para_ti_play_preview_cd">Reproducir vista previa</string>
+    <string name="para_ti_speed_cd">Velocidad de reproducción</string>
+    <string name="para_ti_adjust_volume_cd">Ajustar volumen</string>
+    <string name="para_ti_view_details">Ver ficha</string>
+    <string name="para_ti_continue_ep">Continuar Ep. %1$d</string>
+    <string name="para_ti_watch_ep">Ver Ep. %1$d</string>
+    <string name="para_ti_start_ep1">Comenzar Ep. 1</string>
+
+    <!-- Notifications, Sharing & Deep Links -->
+    <string name="notif_channel_premieres_name">Estrenos y episodios</string>
+    <string name="notif_channel_premieres_desc">Avisos cuando se publica un nuevo episodio o estreno en CHISPA.</string>
+    <string name="notif_channel_checkin_name">Check-in diario y Chispas</string>
+    <string name="notif_channel_checkin_desc">Recordatorios de tu racha diaria para reclamar Chispas gratis.</string>
+    <string name="notif_channel_vip_name">Cuenta y suscripción VIP</string>
+    <string name="notif_channel_vip_desc">Confirmaciones de compra y estado de tu pase CHISPA VIP.</string>
+    <string name="notif_default_premiere_body">¡Ya disponible en CHISPA! Toca para verlo en 9:16.</string>
+
+    <string name="myspace_notifications_title">Avisos de estrenos y racha</string>
+    <string name="myspace_notifications_desc">Recibe alertas cuando se publiquen nuevos episodios o cuando tu check-in diario esté listo.</string>
+    <string name="myspace_notifications_active">Notificaciones activadas</string>
+    <string name="myspace_notifications_inactive">Notificaciones desactivadas</string>
+    <string name="myspace_notifications_denied_hint">El permiso de notificaciones está desactivado en Android. Actívalo en los ajustes del sistema para recibir avisos.</string>
+    <string name="myspace_notifications_open_settings">Abrir ajustes de avisos</string>
+
+    <string name="share_chooser_title">Compartir en CHISPA</string>
+    <string name="share_series_text">Estoy viendo «%1$s» en CHISPA (%2$s). Mírala aquí: %3$s</string>
+    <string name="share_episode_text">No te pierdas el Episodio %1$d de «%2$s» en CHISPA: %3$s</string>
+    <string name="share_microdrama_text">Mira este microdrama vertical «%1$s» en CHISPA: %2$s</string>
+    <string name="deeplink_unavailable">Este enlace no está disponible en el catálogo actual.</string>
+    <string name="series_detail_share_cd">Compartir serie</string>
+
+    <!-- Moderation, Language & Studio Costs -->
+    <string name="series_detail_report_cd">Denunciar contenido</string>
+    <string name="report_dialog_title">Denunciar contenido</string>
+    <string name="report_dialog_subtitle">Indica el motivo para que el equipo de moderación de CHISPA revise «%1$s».</string>
+    <string name="report_reason_inappropriate">Contenido inapropiado</string>
+    <string name="report_reason_copyright">Derechos de autor / DMCA</string>
+    <string name="report_reason_technical">Problema técnico o de vídeo</string>
+    <string name="report_reason_spam">Spam o contenido engañoso</string>
+    <string name="report_details_label">Detalles adicionales (opcional)</string>
+    <string name="report_submit_cta">Enviar denuncia</string>
+    <string name="moderation_tab_title">Moderación</string>
+    <string name="moderation_empty">No hay denuncias registradas actualmente.</string>
+    <string name="moderation_hide_resolve">Ocultar y resolver</string>
+    <string name="moderation_resolve">Resolver</string>
+    <string name="moderation_dismiss">Desestimar</string>
+
+    <string name="player_language_cd">Idioma de audio y subtítulos</string>
+    <string name="player_language_title">Audio y subtítulos</string>
+    <string name="player_language_auto">Auto (original)</string>
+
+    <string name="studio_episode_cost_label">Coste estimado de producción: $%1$s USD</string>
+    <string name="studio_retry_media">Reintentar</string>
+</resources>

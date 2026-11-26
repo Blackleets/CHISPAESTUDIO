@@ -1,0 +1,6 @@
+{
+  "name": "CHISPA",
+  "description": "Plataforma comercial de microdramas verticales 9:16 con reproductor cinematográfico, catálogo, listas y sincronización en la nube.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

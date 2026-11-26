@@ -1,0 +1,535 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted administrator role marker document keyed by user UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the administrator." },
+        "email": { "type": "string", "description": "Verified administrator email." },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "email", "role", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and GDPR preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "blocked": { "type": "boolean" },
+        "gdprConsent": { "type": "boolean" },
+        "analyticsOptIn": { "type": "boolean" },
+        "notificationsOptIn": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "displayName", "role", "gdprConsent", "analyticsOptIn", "createdAt", "updatedAt"]
+    },
+    "UserDeviceToken": {
+      "title": "UserDeviceToken",
+      "description": "FCM push registration token and device notification preference scoped to an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fcmToken": { "type": "string" },
+        "platform": { "type": "string", "enum": ["android"] },
+        "locale": { "type": "string" },
+        "notificationsEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fcmToken", "platform", "locale", "notificationsEnabled", "updatedAt"]
+    },
+    "Series": {
+      "title": "Series",
+      "description": "Microdrama vertical series catalog entry.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "posterUrl": { "type": "string" },
+        "posterKey": { "type": "string" },
+        "category": { "type": "string" },
+        "castSummary": { "type": "string" },
+        "freeEpisodesCount": { "type": "integer" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "status": { "type": "string", "enum": ["published", "coming_soon", "draft"] },
+        "visibility": { "type": "string", "enum": ["public", "hidden"] },
+        "episodeCount": { "type": "integer" },
+        "popularityScore": { "type": "integer" },
+        "likesCount": { "type": "integer" },
+        "featuredRank": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "category", "status", "visibility", "episodeCount", "popularityScore", "featuredRank", "createdAt", "updatedAt"]
+    },
+    "Episode": {
+      "title": "Episode",
+      "description": "Vertical episode belonging to a microdrama series.",
+      "type": "object",
+      "properties": {
+        "seriesId": { "type": "string" },
+        "episodeNumber": { "type": "integer" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "durationSeconds": { "type": "integer" },
+        "premium": { "type": "boolean" },
+        "coinCost": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "pending_video", "in_production", "pending_approval", "draft"] },
+        "visibility": { "type": "string", "enum": ["public", "hidden"] },
+        "scheduledAt": { "type": "string" },
+        "subtitlesJson": { "type": "string" },
+        "likesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seriesId", "episodeNumber", "title", "description", "videoUrl", "durationSeconds", "premium", "status", "visibility", "subtitlesJson", "createdAt", "updatedAt"]
+    },
+    "Microdrama": {
+      "title": "Microdrama",
+      "description": "Vertical microdrama entry with metadata, HTTPS video URL, category/genre, and favorite counters.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Microdrama title (1-140 chars)." },
+        "videoUrl": { "type": "string", "description": "HTTPS CDN streaming URL (HLS .m3u8 or MP4)." },
+        "description": { "type": "string", "description": "Synopsis or hook description (1-1500 chars)." },
+        "genre": { "type": "string", "description": "Primary catalog genre (e.g. Romance, Drama, Venganza)." },
+        "category": { "type": "string", "description": "Catalog category label aligned with MicroDramaCategory." },
+        "thumbnailUrl": { "type": "string", "description": "Optional HTTPS vertical 9:16 poster/thumbnail URL." },
+        "durationSeconds": { "type": "integer", "description": "Episode/microdrama duration in seconds (1-3600)." },
+        "seriesId": { "type": "string", "description": "Optional parent Series ID if linked to a multi-episode series." },
+        "episodeNumber": { "type": "integer", "description": "Optional episode number when linked to a series (1-500)." },
+        "favoriteCount": { "type": "integer", "description": "Aggregate favorite count." },
+        "likesCount": { "type": "integer", "description": "Aggregate user like count." },
+        "metadata": { "type": "object", "description": "Structured audiovisual metadata (aspectRatio, language, releaseYear, director, cast, tags, ageRating)." },
+        "visibility": { "type": "string", "enum": ["public", "hidden"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()" }
+      },
+      "required": ["title", "videoUrl", "description", "genre", "visibility", "createdAt", "updatedAt"]
+    },
+    "UserMicroDramaFavorite": {
+      "title": "UserMicroDramaFavorite",
+      "description": "Per-user favorite status for a MicroDrama.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "microdramaId": { "type": "string" },
+        "favorite": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "microdramaId", "favorite", "updatedAt"]
+    },
+    "UserMicroDramaListItem": {
+      "title": "UserMicroDramaListItem",
+      "description": "Bookmarked microdrama saved in the user's Mi Lista for later viewing.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "microdramaId": { "type": "string" },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "microdramaId", "addedAt"]
+    },
+    "WatchProgress": {
+      "title": "WatchProgress",
+      "description": "User playback progress per episode.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "seriesId": { "type": "string" },
+        "episodeId": { "type": "string" },
+        "episodeNumber": { "type": "integer" },
+        "progressSeconds": { "type": "integer" },
+        "durationSeconds": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "seriesId", "episodeId", "episodeNumber", "progressSeconds", "durationSeconds", "completed", "updatedAt"]
+    },
+    "UserListItem": {
+      "title": "UserListItem",
+      "description": "Saved series in the user's Mi Lista.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "seriesId": { "type": "string" },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "seriesId", "addedAt"]
+    },
+    "UserLikeItem": {
+      "title": "UserLikeItem",
+      "description": "Liked series entry in the user's feed.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "seriesId": { "type": "string" },
+        "likedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "seriesId", "likedAt"]
+    },
+    "UserEpisodeLike": {
+      "title": "UserEpisodeLike",
+      "description": "Per-user like marker for an episode.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "episodeId": { "type": "string" },
+        "likedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "episodeId", "likedAt"]
+    },
+    "UserMicroDramaLike": {
+      "title": "UserMicroDramaLike",
+      "description": "Per-user like marker for a standalone microdrama.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "microdramaId": { "type": "string" },
+        "likedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "microdramaId", "likedAt"]
+    },
+    "UserWallet": {
+      "title": "UserWallet",
+      "description": "Server-authoritative Chispas coin balance, check-in streak, rewarded ad daily cap, and unlocked episodes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "coinBalance": { "type": "integer" },
+        "checkInStreak": { "type": "integer" },
+        "lastCheckInDate": { "type": "string" },
+        "rewardedAdsWatchedDate": { "type": "string" },
+        "rewardedAdsWatchedToday": { "type": "integer" },
+        "unlockedEpisodeIds": { "type": "array", "items": { "type": "string" } },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "coinBalance", "checkInStreak", "lastCheckInDate", "unlockedEpisodeIds", "updatedAt"]
+    },
+    "WatchHistoryItem": {
+      "title": "WatchHistoryItem",
+      "description": "Watch history entry for an episode.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "seriesId": { "type": "string" },
+        "episodeId": { "type": "string" },
+        "episodeNumber": { "type": "integer" },
+        "seriesTitle": { "type": "string" },
+        "episodeTitle": { "type": "string" },
+        "watchedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "seriesId", "episodeId", "episodeNumber", "seriesTitle", "episodeTitle", "watchedAt"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "User subscription status verified by server webhooks.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "plan": { "type": "string", "enum": ["free", "monthly", "annual"] },
+        "status": { "type": "string", "enum": ["pending_webhook", "active", "cancelled", "expired"] },
+        "startDate": { "type": "string", "format": "date-time" },
+        "endDate": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "plan", "status", "startDate"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Payment intent record verified via server-side webhook.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "amountCents": { "type": "integer" },
+        "currency": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending_verification", "verified", "failed"] },
+        "providerReference": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["subscription", "episode", "coins"] },
+        "itemId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "amountCents", "currency", "status", "providerReference", "itemType", "itemId", "createdAt"]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "Real playback and engagement telemetry event.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["episode_start", "episode_complete", "episode_abandon", "series_view", "ad_impression"] },
+        "seriesId": { "type": "string" },
+        "episodeId": { "type": "string" },
+        "watchedSeconds": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventType", "seriesId", "episodeId", "watchedSeconds", "createdAt"]
+    },
+    "MonetizationConfig": {
+      "title": "MonetizationConfig",
+      "description": "Configurable ad cadence, AdMob unit IDs, coin caps, legal links, plan pricing, and payment verification endpoints.",
+      "type": "object",
+      "properties": {
+        "adsTestMode": { "type": "boolean" },
+        "firstInterstitialActions": { "type": "integer" },
+        "repeatInterstitialActions": { "type": "integer" },
+        "adOnSeriesSwitch": { "type": "boolean" },
+        "monthlyPriceCents": { "type": "integer" },
+        "annualPriceCents": { "type": "integer" },
+        "singleEpisodePriceCents": { "type": "integer" },
+        "stripeConfigured": { "type": "boolean" },
+        "rewardedAdsEnabled": { "type": "boolean" },
+        "dailyRewardedAdLimit": { "type": "integer" },
+        "defaultEpisodeCoinCost": { "type": "integer" },
+        "admobBannerUnitId": { "type": "string" },
+        "admobInterstitialUnitId": { "type": "string" },
+        "admobRewardedUnitId": { "type": "string" },
+        "stripeCheckoutUrl": { "type": "string" },
+        "backendVerifyUrl": { "type": "string" },
+        "privacyPolicyUrl": { "type": "string" },
+        "termsOfServiceUrl": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adsTestMode", "firstInterstitialActions", "repeatInterstitialActions", "adOnSeriesSwitch", "monthlyPriceCents", "annualPriceCents", "singleEpisodePriceCents", "stripeConfigured", "updatedAt"]
+    },
+    "StudioProject": {
+      "title": "StudioProject",
+      "description": "Owner-only AI Series Studio production bible, brief, and narrative memory.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "linkedSeriesId": { "type": "string" },
+        "title": { "type": "string" },
+        "provisionalTitle": { "type": "string" },
+        "genre": { "type": "string" },
+        "targetAudience": { "type": "string" },
+        "countryMarket": { "type": "string" },
+        "language": { "type": "string" },
+        "plannedEpisodes": { "type": "integer" },
+        "episodeDurationSeconds": { "type": "integer" },
+        "visualStyle": { "type": "string" },
+        "storyType": { "type": "string" },
+        "dramaticIntensity": { "type": "string" },
+        "desiredEnding": { "type": "string" },
+        "mainIdea": { "type": "string" },
+        "concept": { "type": "string" },
+        "synopsis": { "type": "string" },
+        "narrativeHook": { "type": "string" },
+        "mainConflict": { "type": "string" },
+        "seasonArcJson": { "type": "string" },
+        "seriesBibleJson": { "type": "string" },
+        "externalProvidersJson": { "type": "string" },
+        "workflowStatus": { "type": "string", "enum": ["draft", "in_production", "pending_approval", "published"] },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "title", "genre", "plannedEpisodes", "episodeDurationSeconds", "workflowStatus", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "StudioEpisodeDraft": {
+      "title": "StudioEpisodeDraft",
+      "description": "Owner-only AI Series Studio episode script, scenes, approval state, and media association.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "episodeNumber": { "type": "integer" },
+        "title": { "type": "string" },
+        "openingHook": { "type": "string" },
+        "cliffhanger": { "type": "string" },
+        "synopsis": { "type": "string" },
+        "durationSeconds": { "type": "integer" },
+        "premium": { "type": "boolean" },
+        "coinCost": { "type": "integer" },
+        "workflowStatus": { "type": "string", "enum": ["draft", "in_production", "pending_approval", "published"] },
+        "scriptApproved": { "type": "boolean" },
+        "videoUrl": { "type": "string" },
+        "subtitlesJson": { "type": "string" },
+        "scheduledAt": { "type": "string" },
+        "scenesJson": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "episodeNumber", "title", "durationSeconds", "premium", "workflowStatus", "scriptApproved", "scenesJson", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "ScriptVersionRecord": {
+      "title": "ScriptVersionRecord",
+      "description": "Immutable script revision snapshot for AI Series Studio episodes.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "episodeNumber": { "type": "integer" },
+        "versionLabel": { "type": "string" },
+        "editorUid": { "type": "string" },
+        "note": { "type": "string" },
+        "snapshotJson": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "episodeNumber", "versionLabel", "editorUid", "snapshotJson", "createdAt"]
+    },
+    "AdminActivityLog": {
+      "title": "AdminActivityLog",
+      "description": "Auditable log of owner/admin actions across catalog, studio, payments, and users.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "targetType": { "type": "string" },
+        "targetId": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "targetType", "targetId", "summary", "createdAt"]
+    },
+    "AnalyticsSummaryDoc": {
+      "title": "AnalyticsSummaryDoc",
+      "description": "Server-aggregated global analytics counters updated by Cloud Functions.",
+      "type": "object",
+      "properties": {
+        "registeredUsers": { "type": "integer" },
+        "activeUsers": { "type": "integer" },
+        "subscribersCount": { "type": "integer" },
+        "blockedUsersCount": { "type": "integer" },
+        "totalPlaybacks": { "type": "integer" },
+        "completedEpisodes": { "type": "integer" },
+        "averageWatchSeconds": { "type": "integer" },
+        "totalWatchSeconds": { "type": "integer" },
+        "abandonCount": { "type": "integer" },
+        "premiumConversions": { "type": "integer" },
+        "conversionRatePct": { "type": "number" },
+        "coinPurchasesCount": { "type": "integer" },
+        "verifiedRevenueCents": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["totalPlaybacks", "completedEpisodes", "abandonCount", "totalWatchSeconds", "updatedAt"]
+    },
+    "ContentReport": {
+      "title": "ContentReport",
+      "description": "User-submitted content moderation or copyright report.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["series", "episode", "microdrama"] },
+        "targetId": { "type": "string" },
+        "targetTitle": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed", "hidden"] },
+        "resolutionNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "targetType", "targetId", "targetTitle", "reason", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted admin role markers."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and GDPR preferences."
+    },
+    "/users/{userId}/user_list/{seriesId}": {
+      "schema": { "$ref": "#/entities/UserListItem" },
+      "description": "User's saved Mi Lista series."
+    },
+    "/users/{userId}/user_likes/{seriesId}": {
+      "schema": { "$ref": "#/entities/UserLikeItem" },
+      "description": "User's liked series."
+    },
+    "/users/{userId}/episode_likes/{episodeId}": {
+      "schema": { "$ref": "#/entities/UserEpisodeLike" },
+      "description": "User's per-episode like markers."
+    },
+    "/users/{userId}/microdrama_likes/{microdramaId}": {
+      "schema": { "$ref": "#/entities/UserMicroDramaLike" },
+      "description": "User's per-microdrama like markers."
+    },
+    "/users/{userId}/favorite_microdramas/{microdramaId}": {
+      "schema": { "$ref": "#/entities/UserMicroDramaFavorite" },
+      "description": "User's per-microdrama favorite state."
+    },
+    "/users/{userId}/my_list_microdramas/{microdramaId}": {
+      "schema": { "$ref": "#/entities/UserMicroDramaListItem" },
+      "description": "User's saved Mi Lista microdramas bookmarked for later viewing."
+    },
+    "/users/{userId}/wallet/{walletId}": {
+      "schema": { "$ref": "#/entities/UserWallet" },
+      "description": "Server-authoritative coin wallet and daily check-in streak."
+    },
+    "/users/{userId}/watch_progress/{episodeId}": {
+      "schema": { "$ref": "#/entities/WatchProgress" },
+      "description": "Per-episode playback progress."
+    },
+    "/users/{userId}/watch_history/{historyId}": {
+      "schema": { "$ref": "#/entities/WatchHistoryItem" },
+      "description": "User playback history."
+    },
+    "/users/{userId}/subscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "User subscriptions."
+    },
+    "/users/{userId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "User payment intent records."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/UserDeviceToken" },
+      "description": "User FCM device registration tokens and notification preferences."
+    },
+    "/series/{seriesId}": {
+      "schema": { "$ref": "#/entities/Series" },
+      "description": "Microdrama series catalog."
+    },
+    "/episodes/{episodeId}": {
+      "schema": { "$ref": "#/entities/Episode" },
+      "description": "Microdrama episodes catalog."
+    },
+    "/microdramas/{microdramaId}": {
+      "schema": { "$ref": "#/entities/Microdrama" },
+      "description": "Vertical microdrama items indexed by genre and public visibility."
+    },
+    "/analytics_events/{eventId}": {
+      "schema": { "$ref": "#/entities/AnalyticsEvent" },
+      "description": "Real telemetry and playback analytics events."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/MonetizationConfig" },
+      "description": "Platform monetization and ad configuration."
+    },
+    "/studio_projects/{projectId}": {
+      "schema": { "$ref": "#/entities/StudioProject" },
+      "description": "Owner-only AI Series Studio projects and persistent Series Bibles."
+    },
+    "/studio_projects/{projectId}/episodes/{episodeDocId}": {
+      "schema": { "$ref": "#/entities/StudioEpisodeDraft" },
+      "description": "Owner-only episode scripts and audiovisual production breakdowns."
+    },
+    "/studio_projects/{projectId}/episodes/{episodeDocId}/script_versions/{versionId}": {
+      "schema": { "$ref": "#/entities/ScriptVersionRecord" },
+      "description": "Immutable script revision history snapshots."
+    },
+    "/admin_activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminActivityLog" },
+      "description": "Owner/admin audit activity trail."
+    },
+    "/analytics_summaries/{summaryId}": {
+      "schema": { "$ref": "#/entities/AnalyticsSummaryDoc" },
+      "description": "Admin-only server-aggregated analytics summaries."
+    },
+    "/content_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ContentReport" },
+      "description": "User-submitted content reports and admin moderation decisions."
+    }
+  }
+}

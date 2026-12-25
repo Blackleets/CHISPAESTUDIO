@@ -1,4 +1,5 @@
-import { createHash, verify as cryptoVerify } from "node:crypto";
+import { verify as cryptoVerify } from "node:crypto";
+import { lookup as dnsLookup } from "node:dns/promises";
 import * as admin from "firebase-admin";
 import { getFirestore, Timestamp, FieldValue } from "firebase-admin/firestore";
 import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore";
@@ -6,6 +7,22 @@ import { onRequest } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { google } from "googleapis";
 import Stripe from "stripe";
+import {
+  COINS_BY_ITEM_ID,
+  extractAdMobSignedPayload,
+  isAllowedRedirectUrl,
+  isBlockedIpAddress,
+  isBlockedSsrfHost,
+  isHostInAllowlist,
+  isValidFirestoreId,
+  isValidPublicHttpsUrl,
+  loadStripePriceMap,
+  parseCsvHosts,
+  resolvePlayProduct,
+  resolveStripePrice,
+  safeTimingEqual,
+  tokenDocId,
+} from "./security";
 
 if (!admin.apps.length) {
   admin.initializeApp();
@@ -19,10 +36,6 @@ const OWNER_ADMIN_EMAIL = "leerenmos@gmail.com";
 
 const STRIPE_SECRET_KEY = defineSecret("STRIPE_SECRET_KEY");
 const STRIPE_WEBHOOK_SECRET = defineSecret("STRIPE_WEBHOOK_SECRET");
-
-function tokenDocId(purchaseToken: string): string {
-  return createHash("sha256").update(purchaseToken).digest("hex");
-}
 
 function getPlayPublisherClient() {
   const auth = new google.auth.GoogleAuth({
@@ -146,13 +159,14 @@ export const verifyGooglePlayPurchase = onRequest({ cors: true }, async (req, re
     purchaseToken,
     itemType,
     itemId,
-    amountCents,
     paymentId,
   } = req.body || {};
 
   const cleanPackage = String(packageName || "").trim();
   const cleanProductId = String(productId || "").trim();
   const cleanToken = String(purchaseToken || "").trim();
+  const clientItemType = String(itemType || "").trim();
+  const clientItemId = String(itemId || "").trim();
 
   if (!cleanPackage || !cleanProductId || !cleanToken) {
     res.status(400).json({ verified: false, error: "Missing required Play receipt fields" });
@@ -164,15 +178,34 @@ export const verifyGooglePlayPurchase = onRequest({ cors: true }, async (req, re
     return;
   }
 
+  const productEntitlement = resolvePlayProduct(cleanProductId);
+  if (!productEntitlement) {
+    res.status(400).json({ verified: false, error: "Producto de Google Play no reconocido" });
+    return;
+  }
+
+  if (clientItemType && clientItemType !== productEntitlement.itemType) {
+    res.status(400).json({ verified: false, error: "Tipo de producto no coincide con el SKU de Google Play" });
+    return;
+  }
+
+  if (productEntitlement.itemType === "episode" && !isValidFirestoreId(clientItemId)) {
+    res.status(400).json({ verified: false, error: "Identificador de episodio inválido" });
+    return;
+  }
+
   try {
     const publisher = getPlayPublisherClient();
-    const safeAmount = Math.max(0, Math.min(1000000, Number(amountCents || 0)));
     const tokenHash = tokenDocId(cleanToken);
     const tokenRef = db.collection("play_purchase_tokens").doc(tokenHash);
     const safePaymentId =
-      typeof paymentId === "string" && paymentId.length > 0
-        ? paymentId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120)
+      typeof paymentId === "string" && isValidFirestoreId(paymentId)
+        ? paymentId
         : `pay_play_${tokenHash.slice(0, 18)}`;
+
+    const configSnap = await db.collection("app_config").doc("monetization").get();
+    const configData = configSnap.data() || {};
+    const expectedProviderRef = `play_billing_${cleanToken}`.slice(0, 980);
 
     // Pre-check cross-account token ownership before hitting Play API
     const preCheck = await tokenRef.get();
@@ -185,18 +218,25 @@ export const verifyGooglePlayPurchase = onRequest({ cors: true }, async (req, re
         });
         return;
       }
-      if (itemType !== "subscription" && preData.credited === true && preData.userId === uid) {
+      if (
+        productEntitlement.itemType !== "subscription" &&
+        preData.credited === true &&
+        preData.userId === uid
+      ) {
         res.status(200).json({
           verified: true,
           idempotent: true,
-          entitlement: String(preData.entitlement || itemType || "episode"),
-          itemId: String(preData.itemId || itemId || cleanProductId),
+          entitlement: String(preData.entitlement || productEntitlement.itemType),
+          itemId: String(
+            preData.itemId ||
+              (productEntitlement.itemType === "coins" ? productEntitlement.itemId : clientItemId)
+          ),
         });
         return;
       }
     }
 
-    if (itemType === "subscription") {
+    if (productEntitlement.itemType === "subscription") {
       const subResp = await publisher.purchases.subscriptionsv2.get({
         packageName: cleanPackage,
         token: cleanToken,
@@ -225,22 +265,42 @@ export const verifyGooglePlayPurchase = onRequest({ cors: true }, async (req, re
         });
       }
 
+      const plan = productEntitlement.plan;
       const firstItem = subData.lineItems?.[0];
       const expiryIso = firstItem?.expiryTime;
       const endDate = expiryIso
         ? Timestamp.fromDate(new Date(expiryIso))
-        : Timestamp.fromMillis(Date.now() + (itemId === "annual" ? 365 : 30) * 86_400_000);
+        : Timestamp.fromMillis(Date.now() + (plan === "annual" ? 365 : 30) * 86_400_000);
 
-      const plan = itemId === "annual" || cleanProductId.includes("annual") ? "annual" : "monthly";
+      const configuredPrice = Number(
+        plan === "annual" ? configData.annualPriceCents : configData.monthlyPriceCents
+      );
+      const authoritativeAmountCents =
+        Number.isFinite(configuredPrice) && configuredPrice >= 0 && configuredPrice <= 1_000_000
+          ? Math.round(configuredPrice)
+          : productEntitlement.defaultAmountCents;
+
       const subDocId = `sub_${plan}`;
       const payRef = db.collection("users").doc(uid).collection("payments").doc(safePaymentId);
       const subRef = db.collection("users").doc(uid).collection("subscriptions").doc(subDocId);
 
       await db.runTransaction(async (tx) => {
-        const lockSnap = await tx.get(tokenRef);
+        const [lockSnap, existingPaySnap] = await Promise.all([
+          tx.get(tokenRef),
+          tx.get(payRef),
+        ]);
         const lockData = lockSnap.data() || {};
         if (lockSnap.exists && lockData.userId && lockData.userId !== uid) {
           throw new Error("CROSS_ACCOUNT_REPLAY");
+        }
+        const existingPayData = existingPaySnap.data() || {};
+        if (
+          existingPaySnap.exists &&
+          existingPayData.providerReference &&
+          existingPayData.providerReference !== expectedProviderRef &&
+          existingPayData.status === "verified"
+        ) {
+          throw new Error("PAYMENT_ID_CONFLICT");
         }
         tx.set(
           tokenRef,
@@ -261,10 +321,10 @@ export const verifyGooglePlayPurchase = onRequest({ cors: true }, async (req, re
           payRef,
           {
             userId: uid,
-            amountCents: safeAmount,
+            amountCents: authoritativeAmountCents,
             currency: "EUR",
             status: "verified",
-            providerReference: `play_billing_${cleanToken}`.slice(0, 980),
+            providerReference: expectedProviderRef,
             itemType: "subscription",
             itemId: plan,
             createdAt: FieldValue.serverTimestamp(),
@@ -288,7 +348,15 @@ export const verifyGooglePlayPurchase = onRequest({ cors: true }, async (req, re
       return;
     }
 
-    // One-time INAPP purchase: either single episode or coin pack
+    // One-time INAPP purchase: strictly derived from verified Google Play productId
+    if (productEntitlement.itemType === "episode") {
+      const episodeSnap = await db.collection("episodes").doc(clientItemId).get();
+      if (!episodeSnap.exists || episodeSnap.data()?.visibility !== "public") {
+        res.status(404).json({ verified: false, error: "Episodio no disponible para desbloqueo" });
+        return;
+      }
+    }
+
     const prodResp = await publisher.purchases.products.get({
       packageName: cleanPackage,
       productId: cleanProductId,
@@ -312,29 +380,41 @@ export const verifyGooglePlayPurchase = onRequest({ cors: true }, async (req, re
       });
     }
 
-    const isCoinsPack = itemType === "coins" || cleanProductId.startsWith("chispa_coins_");
-    const resolvedItemType = isCoinsPack ? "coins" : "episode";
-    const resolvedItemId = String(itemId || cleanProductId).trim().slice(0, 128);
+    const isCoinsPack = productEntitlement.itemType === "coins";
+    const resolvedItemType = productEntitlement.itemType;
+    const resolvedItemId = isCoinsPack ? productEntitlement.itemId : clientItemId;
+    const configuredEpisodePrice = Number(configData.singleEpisodePriceCents);
+    const authoritativeAmountCents = isCoinsPack
+      ? productEntitlement.defaultAmountCents
+      : Number.isFinite(configuredEpisodePrice) &&
+          configuredEpisodePrice >= 0 &&
+          configuredEpisodePrice <= 1_000_000
+        ? Math.round(configuredEpisodePrice)
+        : productEntitlement.defaultAmountCents;
+
     const payRef = db.collection("users").doc(uid).collection("payments").doc(safePaymentId);
     const walletRef = db.collection("users").doc(uid).collection("wallet").doc("main");
 
-    const coinsMap: Record<string, number> = {
-      coins_100: 100,
-      chispa_coins_100: 100,
-      coins_500: 500,
-      chispa_coins_500: 500,
-      coins_1200: 1200,
-      chispa_coins_1200: 1200,
-    };
-
     const outcome = await db.runTransaction(async (tx) => {
-      const lockSnap = await tx.get(tokenRef);
+      const [lockSnap, existingPaySnap] = await Promise.all([
+        tx.get(tokenRef),
+        tx.get(payRef),
+      ]);
       const lockData = lockSnap.data() || {};
       if (lockSnap.exists && lockData.userId && lockData.userId !== uid) {
         throw new Error("CROSS_ACCOUNT_REPLAY");
       }
       if (lockSnap.exists && lockData.credited === true) {
         return { alreadyCredited: true };
+      }
+      const existingPayData = existingPaySnap.data() || {};
+      if (
+        existingPaySnap.exists &&
+        existingPayData.providerReference &&
+        existingPayData.providerReference !== expectedProviderRef &&
+        existingPayData.status === "verified"
+      ) {
+        throw new Error("PAYMENT_ID_CONFLICT");
       }
 
       const walletSnap = await tx.get(walletRef);
@@ -359,10 +439,10 @@ export const verifyGooglePlayPurchase = onRequest({ cors: true }, async (req, re
         payRef,
         {
           userId: uid,
-          amountCents: safeAmount,
+          amountCents: authoritativeAmountCents,
           currency: "EUR",
           status: "verified",
-          providerReference: `play_billing_${cleanToken}`.slice(0, 980),
+          providerReference: expectedProviderRef,
           itemType: resolvedItemType,
           itemId: resolvedItemId,
           createdAt: FieldValue.serverTimestamp(),
@@ -370,9 +450,11 @@ export const verifyGooglePlayPurchase = onRequest({ cors: true }, async (req, re
         { merge: true }
       );
 
-      if (isCoinsPack) {
-        const coinsToCredit = coinsMap[resolvedItemId] ?? coinsMap[cleanProductId] ?? 100;
-        const nextBalance = Math.min(1_000_000, Number(existing.coinBalance || 0) + coinsToCredit);
+      if (productEntitlement.itemType === "coins") {
+        const nextBalance = Math.min(
+          1_000_000,
+          Number(existing.coinBalance || 0) + productEntitlement.coins
+        );
         tx.set(
           walletRef,
           {
@@ -389,7 +471,7 @@ export const verifyGooglePlayPurchase = onRequest({ cors: true }, async (req, re
           },
           { merge: true }
         );
-      } else if (resolvedItemId) {
+      } else {
         const prevUnlocked: string[] = Array.isArray(existing.unlockedEpisodeIds)
           ? existing.unlockedEpisodeIds.map(String)
           : [];
@@ -443,7 +525,15 @@ export const verifyGooglePlayPurchase = onRequest({ cors: true }, async (req, re
       });
       return;
     }
-    res.status(500).json({ verified: false, error: msg });
+    if (msg === "PAYMENT_ID_CONFLICT") {
+      res.status(409).json({
+        verified: false,
+        error: "El identificador de pago ya está asociado a otro recibo verificado.",
+      });
+      return;
+    }
+    console.error("verifyGooglePlayPurchase failed", err);
+    res.status(500).json({ verified: false, error: "Error verificando compra con Google Play" });
   }
 });
 
@@ -604,6 +694,7 @@ export const unlockEpisodeWithCoins = onRequest({ cors: true }, async (req, res)
 /**
  * Atomically enforces the server-side daily rewarded-ad quota and persists
  * rewarded-ad episode unlocks into users/{uid}/wallet/main.
+ * When ADMOB_SSV_ENFORCE=true, unlocks must already be verified via admobRewardedSsvWebhook.
  */
 export const syncRewardedAdUnlock = onRequest({ cors: true }, async (req, res) => {
   if (req.method !== "POST") {
@@ -615,23 +706,30 @@ export const syncRewardedAdUnlock = onRequest({ cors: true }, async (req, res) =
   const uid = identity.uid;
 
   const episodeId = String(req.body?.episodeId || "").trim();
-  if (!episodeId || !/^[a-zA-Z0-9_-]{1,128}$/.test(episodeId)) {
+  if (!isValidFirestoreId(episodeId)) {
     res.status(400).json({ error: "Identificador de episodio inválido" });
     return;
   }
 
+  const enforceSsv = process.env.ADMOB_SSV_ENFORCE === "true";
   const todayDate = new Date().toISOString().slice(0, 10);
-  const walletRef = db.collection("users").doc(uid).collection("wallet").doc("main");
+  const userRef = db.collection("users").doc(uid);
+  const walletRef = userRef.collection("wallet").doc("main");
   const episodeRef = db.collection("episodes").doc(episodeId);
   const configRef = db.collection("app_config").doc("monetization");
 
   try {
     const result = await db.runTransaction(async (tx) => {
-      const [walletSnap, episodeSnap, configSnap] = await Promise.all([
+      const [userSnap, walletSnap, episodeSnap, configSnap] = await Promise.all([
+        tx.get(userRef),
         tx.get(walletRef),
         tx.get(episodeRef),
         tx.get(configRef),
       ]);
+
+      if (userSnap.exists && userSnap.data()?.blocked === true) {
+        throw new Error("USER_BLOCKED");
+      }
 
       if (!episodeSnap.exists || episodeSnap.data()?.visibility !== "public") {
         throw new Error("EPISODE_UNAVAILABLE");
@@ -640,6 +738,9 @@ export const syncRewardedAdUnlock = onRequest({ cors: true }, async (req, res) =
       const configData = configSnap.data() || {};
       if (configData.rewardedAdsEnabled === false) {
         throw new Error("REWARDED_ADS_DISABLED");
+      }
+      if (!enforceSsv && configData.adsTestMode === false) {
+        console.warn("syncRewardedAdUnlock called with adsTestMode=false while ADMOB_SSV_ENFORCE!=true");
       }
       const dailyLimit = Math.max(1, Math.min(50, Number(configData.dailyRewardedAdLimit || 5)));
 
@@ -650,8 +751,12 @@ export const syncRewardedAdUnlock = onRequest({ cors: true }, async (req, res) =
       const storedDate = String(walletData.rewardedAdsWatchedDate || "");
       const watchedToday = storedDate === todayDate ? Number(walletData.rewardedAdsWatchedToday || 0) : 0;
 
-      if (unlocked.includes(episodeId)) {
+      if (!episodeSnap.data()?.premium || unlocked.includes(episodeId)) {
         return { rewardedAdsWatchedToday: watchedToday, dailyLimit, alreadyUnlocked: true };
+      }
+
+      if (enforceSsv) {
+        throw new Error("SSV_REQUIRED");
       }
 
       if (watchedToday >= dailyLimit) {
@@ -686,14 +791,19 @@ export const syncRewardedAdUnlock = onRequest({ cors: true }, async (req, res) =
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Error";
-    if (msg === "DAILY_LIMIT_REACHED") {
+    if (msg === "USER_BLOCKED") {
+      res.status(403).json({ error: "Tu cuenta no tiene permisos para desbloquear episodios." });
+    } else if (msg === "SSV_REQUIRED") {
+      res.status(403).json({ error: "Esperando verificación del anuncio por parte de AdMob (SSV)." });
+    } else if (msg === "DAILY_LIMIT_REACHED") {
       res.status(429).json({ error: "Has alcanzado el límite diario de anuncios con recompensa." });
     } else if (msg === "REWARDED_ADS_DISABLED") {
       res.status(403).json({ error: "Los anuncios con recompensa están desactivados temporalmente." });
     } else if (msg === "EPISODE_UNAVAILABLE") {
       res.status(404).json({ error: "Episodio no disponible para desbloquear." });
     } else {
-      res.status(500).json({ error: msg });
+      console.error("syncRewardedAdUnlock failed", err);
+      res.status(500).json({ error: "Error sincronizando recompensa de anuncio" });
     }
   }
 });
@@ -708,27 +818,29 @@ export const admobRewardedSsvWebhook = onRequest(async (req, res) => {
     return;
   }
 
-  const rawUrl = req.originalUrl || req.url || "";
-  const queryStart = rawUrl.indexOf("?");
-  const rawQuery = queryStart >= 0 ? rawUrl.slice(queryStart + 1) : "";
-  const sigMarker = "&signature=";
-  const sigIndex = rawQuery.indexOf(sigMarker);
-  if (sigIndex <= 0) {
+  const parsedPayload = extractAdMobSignedPayload(req.originalUrl || req.url || "");
+  if (!parsedPayload) {
     res.status(400).send("Missing AdMob SSV signature");
     return;
   }
 
-  const signedPayload = rawQuery.slice(0, sigIndex);
-  const params = new URLSearchParams(rawQuery);
+  const { signedPayload, params } = parsedPayload;
   const signatureB64Url = (params.get("signature") || "").trim();
   const keyId = (params.get("key_id") || "").trim();
   const transactionId = (params.get("transaction_id") || "").trim();
   const userId = (params.get("user_id") || "").trim();
   const customEpisodeId = (params.get("custom_data") || "").trim();
-  const rewardAmount = Math.max(0, Math.min(500, Number(params.get("reward_amount") || 0)));
+  const rewardAmountRaw = Number(params.get("reward_amount") || 0);
+  const rewardAmount = Number.isFinite(rewardAmountRaw)
+    ? Math.max(0, Math.min(500, Math.round(rewardAmountRaw)))
+    : 0;
 
-  if (!signatureB64Url || !keyId || !transactionId || !userId) {
-    res.status(400).send("Missing required SSV parameters");
+  if (!signatureB64Url || !keyId || !transactionId || !isValidFirestoreId(userId)) {
+    res.status(400).send("Missing or invalid SSV parameters");
+    return;
+  }
+  if (customEpisodeId && !isValidFirestoreId(customEpisodeId)) {
+    res.status(400).send("Invalid SSV custom_data episodeId");
     return;
   }
 
@@ -747,21 +859,35 @@ export const admobRewardedSsvWebhook = onRequest(async (req, res) => {
       return;
     }
 
-    const txRef = db.collection("admob_ssv_txs").doc(transactionId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 128));
-    const walletRef = db.collection("users").doc(userId).collection("wallet").doc("main");
+    const txRef = db.collection("admob_ssv_txs").doc(tokenDocId(transactionId));
+    const userRef = db.collection("users").doc(userId);
+    const walletRef = userRef.collection("wallet").doc("main");
+    const configRef = db.collection("app_config").doc("monetization");
+    const episodeRef = customEpisodeId ? db.collection("episodes").doc(customEpisodeId) : null;
     const todayDate = new Date().toISOString().slice(0, 10);
 
     await db.runTransaction(async (tx) => {
-      const seen = await tx.get(txRef);
+      const [seen, userSnap, configSnap, walletSnap, episodeSnap] = await Promise.all([
+        tx.get(txRef),
+        tx.get(userRef),
+        tx.get(configRef),
+        tx.get(walletRef),
+        episodeRef ? tx.get(episodeRef) : Promise.resolve(null),
+      ]);
       if (seen.exists) return;
+      if (userSnap.exists && userSnap.data()?.blocked === true) return;
+      const configData = configSnap.data() || {};
+      if (configData.rewardedAdsEnabled === false) return;
+      if (customEpisodeId && (!episodeSnap?.exists || episodeSnap.data()?.visibility !== "public")) {
+        return;
+      }
 
-      const walletSnap = await tx.get(walletRef);
       const data = walletSnap.data() || {};
       const prevUnlocked: string[] = Array.isArray(data.unlockedEpisodeIds)
         ? data.unlockedEpisodeIds.map(String)
         : [];
       const nextUnlocked =
-        customEpisodeId && /^[a-zA-Z0-9_-]{1,128}$/.test(customEpisodeId) && !prevUnlocked.includes(customEpisodeId)
+        customEpisodeId && !prevUnlocked.includes(customEpisodeId)
           ? [...prevUnlocked, customEpisodeId].slice(0, 1000)
           : prevUnlocked;
       const storedDate = String(data.rewardedAdsWatchedDate || "");
@@ -792,8 +918,8 @@ export const admobRewardedSsvWebhook = onRequest(async (req, res) => {
 
     res.status(200).send("OK");
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "SSV verification error";
-    res.status(500).send(msg);
+    console.error("admobRewardedSsvWebhook failed", err);
+    res.status(500).send("SSV verification error");
   }
 });
 
@@ -963,6 +1089,26 @@ export const getAdminAnalyticsSummary = onRequest({ cors: true }, async (req, re
     const conversionRatePct =
       registeredUsers > 0 ? Math.min(100, (subscribersCount / registeredUsers) * 100) : 0;
 
+    const summaryRef = db.collection("analytics_summaries").doc("global");
+    const sampledTruncated = recentEventsSnap.size >= 1000;
+    const existingSummary = sampledTruncated ? (await summaryRef.get()).data() || {} : {};
+    const effectiveTotalWatchSeconds =
+      sampledTruncated && typeof existingSummary.totalWatchSeconds === "number"
+        ? Math.max(totalWatchSeconds, existingSummary.totalWatchSeconds)
+        : totalWatchSeconds;
+    const effectiveRetentionByEpisode =
+      sampledTruncated &&
+      existingSummary.retentionByEpisode &&
+      typeof existingSummary.retentionByEpisode === "object"
+        ? (existingSummary.retentionByEpisode as Record<string, number>)
+        : retentionByEpisode;
+    const effectivePopularSeriesMap =
+      sampledTruncated &&
+      existingSummary.popularSeriesMap &&
+      typeof existingSummary.popularSeriesMap === "object"
+        ? (existingSummary.popularSeriesMap as Record<string, number>)
+        : popularSeriesMap;
+
     const payload = {
       registeredUsers,
       activeUsers: activeUserIds.size,
@@ -971,19 +1117,19 @@ export const getAdminAnalyticsSummary = onRequest({ cors: true }, async (req, re
       totalPlaybacks,
       completedEpisodes,
       averageWatchSeconds,
-      totalWatchSeconds,
+      totalWatchSeconds: effectiveTotalWatchSeconds,
       abandonCount,
       premiumConversions: convertedUsers.size,
       conversionRatePct,
       coinPurchasesCount,
       verifiedRevenueCents,
-      retentionByEpisode,
-      popularSeriesMap,
+      retentionByEpisode: effectiveRetentionByEpisode,
+      popularSeriesMap: effectivePopularSeriesMap,
       revenueBySeriesMap,
       updatedAt: FieldValue.serverTimestamp(),
     };
 
-    await db.collection("analytics_summaries").doc("global").set(payload, { merge: true });
+    await summaryRef.set(payload, { merge: true });
 
     res.status(200).json({
       registeredUsers,
@@ -993,30 +1139,55 @@ export const getAdminAnalyticsSummary = onRequest({ cors: true }, async (req, re
       totalPlaybacks,
       completedEpisodes,
       averageWatchSeconds,
-      totalWatchSeconds,
+      totalWatchSeconds: effectiveTotalWatchSeconds,
       abandonCount,
       premiumConversions: convertedUsers.size,
       conversionRatePct,
       coinPurchasesCount,
       verifiedRevenueCents,
-      retentionByEpisode,
-      popularSeriesMap,
+      retentionByEpisode: effectiveRetentionByEpisode,
+      popularSeriesMap: effectivePopularSeriesMap,
       revenueBySeriesMap,
     });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Error aggregating analytics";
-    res.status(500).json({ error: msg });
+    console.error("getAdminAnalyticsSummary failed", err);
+    res.status(500).json({ error: "Error aggregating analytics" });
   }
 });
 
 /**
  * Handles Google Play Real-Time Developer Notifications (Pub/Sub push) for subscription
  * renewals, cancellations, grace periods, and revocations.
+ * Validates GOOGLE_PLAY_RTDN_TOKEN (via ?token=... or x-rtdn-token header) when configured,
+ * and fails closed outside the local emulator when unset.
  */
 export const playRtdnWebhook = onRequest(async (req, res) => {
+  if (req.method !== "POST") {
+    res.status(405).send("Method not allowed");
+    return;
+  }
+
+  const expectedToken = (process.env.GOOGLE_PLAY_RTDN_TOKEN || "").trim();
+  if (!expectedToken) {
+    if (process.env.FUNCTIONS_EMULATOR !== "true") {
+      console.error("playRtdnWebhook rejected: GOOGLE_PLAY_RTDN_TOKEN is not configured");
+      res.status(503).send("RTDN webhook token not configured");
+      return;
+    }
+  } else {
+    const queryToken = typeof req.query?.token === "string" ? req.query.token.trim() : "";
+    const headerRaw = req.headers["x-rtdn-token"];
+    const headerToken = (Array.isArray(headerRaw) ? headerRaw[0] || "" : headerRaw || "").trim();
+    const providedToken = queryToken || headerToken;
+    if (!safeTimingEqual(providedToken, expectedToken)) {
+      res.status(403).send("Invalid RTDN token");
+      return;
+    }
+  }
+
   try {
     const rawData = req.body?.message?.data;
-    if (!rawData) {
+    if (!rawData || typeof rawData !== "string") {
       res.status(400).send("Missing Pub/Sub message.data");
       return;
     }
@@ -1025,7 +1196,7 @@ export const playRtdnWebhook = onRequest(async (req, res) => {
     const subNotif = decoded.subscriptionNotification;
     const voidedNotif = decoded.voidedPurchaseNotification;
 
-    const purchaseToken = subNotif?.purchaseToken || voidedNotif?.purchaseToken;
+    const purchaseToken = String(subNotif?.purchaseToken || voidedNotif?.purchaseToken || "").trim();
     if (!packageName || !purchaseToken || !isAllowedPlayPackage(packageName)) {
       res.status(200).send("Ignored non-purchase or unknown package RTDN event");
       return;
@@ -1038,20 +1209,13 @@ export const playRtdnWebhook = onRequest(async (req, res) => {
     }
 
     const { userId, subDocId } = tokenSnap.data() as { userId: string; subDocId?: string };
-    if (voidedNotif && subDocId) {
-      await db.collection("users").doc(userId).collection("subscriptions").doc(subDocId).set(
-        { status: "cancelled" },
-        { merge: true }
-      );
-      res.status(200).send("Voided purchase applied");
-      return;
-    }
-
-    if (!subDocId) {
+    if (!subDocId || !isValidFirestoreId(userId) || !isValidFirestoreId(subDocId)) {
       res.status(200).send("OK");
       return;
     }
 
+    // Always re-verify authoritative subscription status with Google Play Developer API
+    // (including for voidedPurchaseNotification) before updating Firestore.
     const publisher = getPlayPublisherClient();
     const subResp = await publisher.purchases.subscriptionsv2.get({
       packageName,
@@ -1077,13 +1241,15 @@ export const playRtdnWebhook = onRequest(async (req, res) => {
     );
     res.status(200).send("OK");
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "RTDN error";
-    res.status(500).send(msg);
+    console.error("playRtdnWebhook failed", err);
+    res.status(500).send("RTDN error");
   }
 });
 
 /**
  * Creates a Stripe Checkout session linked to the authenticated Firebase UID (`client_reference_id`).
+ * Resolves entitlements strictly from the server-side price map (STRIPE_PRICE_MAP_JSON or
+ * STRIPE_PRICE_* env vars) and restricts redirect URLs to STRIPE_ALLOWED_REDIRECT_HOSTS.
  */
 export const createStripeCheckoutSession = onRequest(
   { cors: true, secrets: [STRIPE_SECRET_KEY] },
@@ -1097,37 +1263,73 @@ export const createStripeCheckoutSession = onRequest(
     const uid = identity.uid;
     const email = identity.email || undefined;
 
-    const { priceId, itemType, itemId, successUrl, cancelUrl } = req.body || {};
-    if (!priceId || !successUrl || !cancelUrl) {
+    const { priceId, episodeId, successUrl, cancelUrl } = req.body || {};
+    const cleanPriceId = String(priceId || "").trim();
+    if (!cleanPriceId || !successUrl || !cancelUrl) {
       res.status(400).json({ error: "Missing priceId, successUrl, or cancelUrl" });
       return;
     }
 
-    const stripe = new Stripe(STRIPE_SECRET_KEY.value());
-    const resolvedType = String(itemType || "subscription");
-    const checkoutMode: Stripe.Checkout.SessionCreateParams.Mode =
-      resolvedType === "subscription" ? "subscription" : "payment";
-    const session = await stripe.checkout.sessions.create({
-      mode: checkoutMode,
-      customer_email: email,
-      client_reference_id: uid,
-      line_items: [{ price: String(priceId), quantity: 1 }],
-      metadata: {
-        uid,
-        itemType: resolvedType,
-        itemId: String(itemId || "monthly"),
-      },
-      success_url: String(successUrl),
-      cancel_url: String(cancelUrl),
-    });
+    if (!isAllowedRedirectUrl(successUrl) || !isAllowedRedirectUrl(cancelUrl)) {
+      res.status(400).json({ error: "URLs de redirección no autorizadas (se requiere HTTPS en dominio permitido)." });
+      return;
+    }
 
-    res.status(200).json({ url: session.url, sessionId: session.id });
+    const priceMap = loadStripePriceMap();
+    if (Object.keys(priceMap).length === 0) {
+      res.status(503).json({ error: "Mapa de precios de Stripe no configurado en el servidor." });
+      return;
+    }
+    const mapping = resolveStripePrice(cleanPriceId, priceMap);
+    if (!mapping) {
+      res.status(400).json({ error: "priceId de Stripe no autorizado." });
+      return;
+    }
+
+    let resolvedItemId = mapping.itemId;
+    if (mapping.itemType === "episode") {
+      const cleanEpisodeId = String(episodeId || "").trim();
+      if (!isValidFirestoreId(cleanEpisodeId)) {
+        res.status(400).json({ error: "Identificador de episodio inválido." });
+        return;
+      }
+      const episodeSnap = await db.collection("episodes").doc(cleanEpisodeId).get();
+      if (!episodeSnap.exists || episodeSnap.data()?.visibility !== "public") {
+        res.status(404).json({ error: "Episodio no disponible para compra." });
+        return;
+      }
+      resolvedItemId = cleanEpisodeId;
+    }
+
+    try {
+      const stripe = new Stripe(STRIPE_SECRET_KEY.value());
+      const checkoutMode: Stripe.Checkout.SessionCreateParams.Mode =
+        mapping.itemType === "subscription" ? "subscription" : "payment";
+      const session = await stripe.checkout.sessions.create({
+        mode: checkoutMode,
+        customer_email: email,
+        client_reference_id: uid,
+        line_items: [{ price: cleanPriceId, quantity: 1 }],
+        metadata: {
+          uid,
+          itemType: mapping.itemType,
+          itemId: resolvedItemId,
+        },
+        success_url: String(successUrl).trim(),
+        cancel_url: String(cancelUrl).trim(),
+      });
+
+      res.status(200).json({ url: session.url, sessionId: session.id });
+    } catch (err: unknown) {
+      console.error("createStripeCheckoutSession failed", err);
+      res.status(502).json({ error: "Error creando sesión de Stripe Checkout" });
+    }
   }
 );
 
 /**
- * Cryptographically verifies Stripe webhooks and idempotently activates VIP subscriptions,
- * coin pack balances, or single-episode unlocks in Firestore.
+ * Cryptographically verifies Stripe webhooks and atomically/idempotently activates VIP
+ * subscriptions, coin pack balances, or single-episode unlocks in Firestore.
  */
 export const stripeWebhook = onRequest(
   { secrets: [STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET] },
@@ -1152,22 +1354,48 @@ export const stripeWebhook = onRequest(
       return;
     }
 
-    if (event.type === "checkout.session.completed") {
-      const session = event.data.object as Stripe.Checkout.Session;
-      const uid = session.client_reference_id || session.metadata?.uid;
-      const itemType = session.metadata?.itemType || "subscription";
-      const itemId = session.metadata?.itemId || "monthly";
-      const amountCents = Number(session.amount_total || 0);
+    try {
+      if (event.type === "checkout.session.completed") {
+        const session = event.data.object as Stripe.Checkout.Session;
+        const paymentPaid =
+          session.payment_status === "paid" || session.payment_status === "no_payment_required";
+        if (!paymentPaid) {
+          res.status(200).json({ received: true, ignored: "unpaid_session" });
+          return;
+        }
 
-      if (uid) {
-        const payId = `pay_stripe_${session.id.slice(-18)}`;
+        const uid = String(session.client_reference_id || session.metadata?.uid || "").trim();
+        const itemType = String(session.metadata?.itemType || "").trim();
+        const itemId = String(session.metadata?.itemId || "").trim();
+        const amountCents = Math.max(0, Math.min(1_000_000, Number(session.amount_total || 0)));
+
+        if (!isValidFirestoreId(uid)) {
+          res.status(200).json({ received: true, ignored: "invalid_uid" });
+          return;
+        }
+        if (itemType !== "subscription" && itemType !== "coins" && itemType !== "episode") {
+          res.status(400).json({ received: false, error: "Invalid metadata.itemType" });
+          return;
+        }
+        if (itemType === "coins" && !Object.prototype.hasOwnProperty.call(COINS_BY_ITEM_ID, itemId)) {
+          res.status(400).json({ received: false, error: "Unknown coin pack itemId" });
+          return;
+        }
+        if (itemType === "episode" && !isValidFirestoreId(itemId)) {
+          res.status(400).json({ received: false, error: "Invalid episode itemId" });
+          return;
+        }
+
+        const payId = `pay_stripe_${tokenDocId(session.id).slice(0, 24)}`;
         const payRef = db.collection("users").doc(uid).collection("payments").doc(payId);
         const walletRef = db.collection("users").doc(uid).collection("wallet").doc("main");
+        const plan = itemId === "annual" ? "annual" : "monthly";
+        const subRef = db.collection("users").doc(uid).collection("subscriptions").doc(`sub_${plan}`);
 
-        const alreadyProcessed = await db.runTransaction(async (tx) => {
+        await db.runTransaction(async (tx) => {
           const existingPay = await tx.get(payRef);
           if (existingPay.exists && existingPay.data()?.status === "verified") {
-            return true;
+            return;
           }
 
           let walletSnapData: Record<string, unknown> | undefined;
@@ -1181,26 +1409,18 @@ export const stripeWebhook = onRequest(
             {
               userId: uid,
               amountCents,
-              currency: (session.currency || "eur").toUpperCase(),
+              currency: (session.currency || "eur").toUpperCase().slice(0, 3),
               status: "verified",
-              providerReference: `stripe_${session.id}`,
+              providerReference: `stripe_${session.id}`.slice(0, 980),
               itemType,
-              itemId,
+              itemId: itemType === "subscription" ? plan : itemId,
               createdAt: FieldValue.serverTimestamp(),
             },
             { merge: true }
           );
 
           if (itemType === "coins") {
-            const coinsMap: Record<string, number> = {
-              coins_100: 100,
-              chispa_coins_100: 100,
-              coins_500: 500,
-              chispa_coins_500: 500,
-              coins_1200: 1200,
-              chispa_coins_1200: 1200,
-            };
-            const coinsToCredit = coinsMap[itemId] ?? 100;
+            const coinsToCredit = COINS_BY_ITEM_ID[itemId];
             const prev = walletSnapData || {};
             tx.set(
               walletRef,
@@ -1218,7 +1438,9 @@ export const stripeWebhook = onRequest(
             );
           } else if (itemType === "episode") {
             const prev = walletSnapData || {};
-            const unlocked: string[] = Array.isArray(prev.unlockedEpisodeIds) ? prev.unlockedEpisodeIds : [];
+            const unlocked: string[] = Array.isArray(prev.unlockedEpisodeIds)
+              ? prev.unlockedEpisodeIds.map(String)
+              : [];
             const updatedUnlocked = unlocked.includes(itemId)
               ? unlocked
               : [...unlocked, itemId].slice(0, 1000);
@@ -1236,60 +1458,45 @@ export const stripeWebhook = onRequest(
               },
               { merge: true }
             );
+          } else if (itemType === "subscription") {
+            const days = plan === "annual" ? 365 : 30;
+            tx.set(
+              subRef,
+              {
+                userId: uid,
+                plan,
+                status: "active",
+                startDate: FieldValue.serverTimestamp(),
+                endDate: Timestamp.fromMillis(Date.now() + days * 86_400_000),
+              },
+              { merge: true }
+            );
           }
-
-          return false;
         });
-
-        if (!alreadyProcessed && itemType === "subscription") {
-          const plan = itemId === "annual" ? "annual" : "monthly";
-          const days = plan === "annual" ? 365 : 30;
-          await db.collection("users").doc(uid).collection("subscriptions").doc(`sub_${plan}`).set(
-            {
-              userId: uid,
-              plan,
-              status: "active",
-              startDate: FieldValue.serverTimestamp(),
-              endDate: Timestamp.fromMillis(Date.now() + days * 86_400_000),
-            },
-            { merge: true }
-          );
-        }
       }
-    }
 
-    res.status(200).json({ received: true });
+      res.status(200).json({ received: true });
+    } catch (err: unknown) {
+      console.error("stripeWebhook fulfillment failed", err);
+      res.status(500).json({ received: false, error: "Webhook processing error" });
+    }
   }
 );
 
-function isBlockedSsrfHost(hostname: string): boolean {
-  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
-  if (
-    !host ||
-    host === "localhost" ||
-    host === "::1" ||
-    host === "metadata.google.internal" ||
-    host.endsWith(".local") ||
-    host.endsWith(".internal")
-  ) {
-    return true;
+async function resolvesOnlyToPublicIps(hostname: string): Promise<boolean> {
+  try {
+    const records = await dnsLookup(hostname, { all: true, verbatim: true });
+    if (records.length === 0) return false;
+    return records.every((record) => !isBlockedIpAddress(record.address));
+  } catch {
+    return false;
   }
-  const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (ipv4Match) {
-    const [a, b] = [Number(ipv4Match[1]), Number(ipv4Match[2])];
-    if (a === 0 || a === 10 || a === 127) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true;
-  }
-  return !host.includes(".");
 }
 
 /**
  * Owner-only backend bridge for AI Series Studio: verifies Firebase Admin role,
- * validates the external HTTPS provider URL against SSRF, and forwards scene 9:16
- * production prompts with optional server-side STUDIO_MEDIA_API_KEY.
+ * validates the external HTTPS provider URL against SSRF (literal + DNS + no redirects),
+ * and only forwards STUDIO_MEDIA_API_KEY to hosts explicitly listed in STUDIO_MEDIA_ALLOWED_HOSTS.
  */
 export const dispatchStudioMediaJob = onRequest({ cors: true }, async (req, res) => {
   if (req.method !== "POST") {
@@ -1336,8 +1543,19 @@ export const dispatchStudioMediaJob = onRequest({ cors: true }, async (req, res)
     return;
   }
 
-  if (parsedUrl.protocol !== "https:" || isBlockedSsrfHost(parsedUrl.hostname)) {
+  if (
+    parsedUrl.protocol !== "https:" ||
+    parsedUrl.username ||
+    parsedUrl.password ||
+    isBlockedSsrfHost(parsedUrl.hostname)
+  ) {
     res.status(400).json({ dispatched: false, error: "Solo se permiten endpoints HTTPS públicos externos." });
+    return;
+  }
+
+  const dnsSafe = await resolvesOnlyToPublicIps(parsedUrl.hostname);
+  if (!dnsSafe) {
+    res.status(400).json({ dispatched: false, error: "El dominio del proveedor no resuelve exclusivamente a IPs públicas." });
     return;
   }
 
@@ -1363,8 +1581,11 @@ export const dispatchStudioMediaJob = onRequest({ cors: true }, async (req, res)
     "Accept": "application/json",
   };
   const serverApiKey = (process.env.STUDIO_MEDIA_API_KEY || "").trim();
-  if (serverApiKey) {
+  const allowedApiKeyHosts = parseCsvHosts(process.env.STUDIO_MEDIA_ALLOWED_HOSTS);
+  if (serverApiKey && isHostInAllowlist(parsedUrl.hostname, allowedApiKeyHosts)) {
     headers["Authorization"] = `Bearer ${serverApiKey}`;
+  } else if (serverApiKey && allowedApiKeyHosts.length === 0) {
+    console.warn("STUDIO_MEDIA_API_KEY is set but STUDIO_MEDIA_ALLOWED_HOSTS is empty; withholding Bearer token");
   }
 
   try {
@@ -1372,6 +1593,7 @@ export const dispatchStudioMediaJob = onRequest({ cors: true }, async (req, res)
       method: "POST",
       headers,
       body: JSON.stringify(outboundPayload),
+      redirect: "error",
       signal: AbortSignal.timeout(20_000),
     });
 
@@ -1391,9 +1613,10 @@ export const dispatchStudioMediaJob = onRequest({ cors: true }, async (req, res)
       return;
     }
 
-    const assetUrl = String(
+    const rawAssetUrl = String(
       parsedJson.assetUrl || parsedJson.videoUrl || parsedJson.url || ""
     ).trim();
+    const assetUrl = rawAssetUrl && isValidPublicHttpsUrl(rawAssetUrl) ? rawAssetUrl : "";
     const jobId = String(parsedJson.jobId || parsedJson.id || "").trim();
     const providerStatus = String(parsedJson.status || (assetUrl ? "completed" : "queued")).trim();
     const costTable: Record<string, number> = {
@@ -1428,8 +1651,8 @@ export const dispatchStudioMediaJob = onRequest({ cors: true }, async (req, res)
         : "Trabajo enviado al proveedor externo y en cola de renderizado.",
     });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Error conectando con proveedor externo";
-    res.status(502).json({ dispatched: false, error: msg });
+    console.error("dispatchStudioMediaJob failed", err);
+    res.status(502).json({ dispatched: false, error: "Error conectando con proveedor externo" });
   }
 });
 
@@ -1454,13 +1677,14 @@ export const onEpisodePublishedSendPush = onDocumentWritten(
     if (!isNowPublic || wasAlreadyPublic) return;
 
     const seriesId = String(after.seriesId || "").trim();
-    const episodeNumber = Number(after.episodeNumber || 1);
+    const rawEpisodeNumber = Number(after.episodeNumber || 1);
+    const episodeNumber = Number.isFinite(rawEpisodeNumber) ? Math.max(1, Math.round(rawEpisodeNumber)) : 1;
     const episodeTitle = String(after.title || `Episodio ${episodeNumber}`).slice(0, 100);
-    if (!seriesId) return;
+    if (!isValidFirestoreId(seriesId)) return;
 
     const seriesSnap = await db.collection("series").doc(seriesId).get();
     const seriesTitle = String(seriesSnap.data()?.title || "CHISPA").slice(0, 80);
-    const deepLink = `https://chispa.tv/series/${encodeURIComponent(seriesId)}/ep/${Math.max(1, episodeNumber)}`;
+    const deepLink = `https://chispa.tv/series/${encodeURIComponent(seriesId)}/ep/${episodeNumber}`;
 
     try {
       await admin.messaging().send({
@@ -1473,7 +1697,7 @@ export const onEpisodePublishedSendPush = onDocumentWritten(
           channelId: "chispa_estrenos",
           deepLink,
           seriesId,
-          episodeNumber: String(Math.max(1, episodeNumber)),
+          episodeNumber: String(episodeNumber),
         },
         android: {
           priority: "normal",

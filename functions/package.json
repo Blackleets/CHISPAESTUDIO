@@ -5,6 +5,7 @@
   "description": "Cloud Functions for CHISPA server-side Google Play Billing verification, RTDN webhooks, and Stripe Checkout",
   "scripts": {
     "build": "tsc",
+    "test": "npm run build && node --test test/*.test.js",
     "serve": "npm run build && firebase emulators:start --only functions",
     "deploy": "firebase deploy --only functions"
   },

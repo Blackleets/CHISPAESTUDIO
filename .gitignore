@@ -15,5 +15,14 @@
 .cxx
 local.properties
 .env
+*.env.local
 debug.keystore
+*.jks
+*.keystore
+app/google-services.json
+functions/node_modules/
+functions/.env
+.firebase/
 *-debug.log
+firebase-debug.log
+firestore-debug.log

@@ -35,18 +35,19 @@ cd functions && npm ci && npm run build && cd ..
 firebase deploy --only firestore:rules,firestore:indexes,functions
 ```
 
-### Secretos obligatorios en Google Cloud / Firebase Functions:
+### Secretos y variables obligatorias en Google Cloud / Firebase Functions:
+Consulta también [`functions/.env.example`](../functions/.env.example):
 - `REQUIRE_APP_CHECK=true` (para exigir Play Integrity / Firebase App Check en producción).
 - `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` o cuenta de servicio con permiso **Android Publisher API** vinculada en Google Play Console → *Acceso a APIs*.
-- `GOOGLE_PLAY_RTDN_TOKEN` (token secreto en query `?token=...` para proteger el endpoint `googlePlayRtdnWebhook`).
-- `ADMOB_SSV_ENFORCE=true` (verificación criptográfica ECDSA de AdMob Server-Side Verification).
-- `STRIPE_SECRET_KEY` y `STRIPE_WEBHOOK_SECRET` (si se habilita Stripe Checkout web).
-- `STUDIO_MEDIA_API_KEY` (opcional en backend para despachar vídeo/imagen/voz/música a proveedores externos configurados en Studio).
+- `GOOGLE_PLAY_RTDN_TOKEN` (obligatorio fuera del emulador; token secreto en query `?token=...` o header `x-rtdn-token` para proteger `playRtdnWebhook`).
+- `ADMOB_SSV_ENFORCE=true` (exige verificación criptográfica ECDSA de AdMob Server-Side Verification antes de confirmar desbloqueos en `syncRewardedAdUnlock`).
+- `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MAP_JSON` (o `STRIPE_PRICE_*` por SKU) y `STRIPE_ALLOWED_REDIRECT_HOSTS` (si se habilita Stripe Checkout web).
+- `STUDIO_MEDIA_API_KEY` y `STUDIO_MEDIA_ALLOWED_HOSTS` (opcional en backend para despachar vídeo/imagen/voz/música únicamente a dominios autorizados).
 
 ### Endpoints públicos a registrar:
-- `verifyGooglePlayPurchase`: copiar su URL HTTPS en Admin → Monetización → `backendVerifyUrl` (o Firestore `/config/monetization.backendVerifyUrl`).
-- `googlePlayRtdnWebhook?token=<GOOGLE_PLAY_RTDN_TOKEN>`: configurar en **Google Cloud Pub/Sub** como suscripción Push para el tópico de **Real-time Developer Notifications (RTDN)** en Play Console.
-- `admobSsvCallback`: registrar como URL de **SSV Callback** en las unidades Bonificadas de Google AdMob.
+- `verifyGooglePlayPurchase`: copiar su URL HTTPS en Admin → Monetización → `backendVerifyUrl` (o Firestore `/app_config/monetization.backendVerifyUrl`).
+- `playRtdnWebhook?token=<GOOGLE_PLAY_RTDN_TOKEN>`: configurar en **Google Cloud Pub/Sub** como suscripción Push para el tópico de **Real-time Developer Notifications (RTDN)** en Play Console.
+- `admobRewardedSsvWebhook`: registrar como URL de **SSV Callback** en las unidades Bonificadas de Google AdMob.
 
 ---
 
